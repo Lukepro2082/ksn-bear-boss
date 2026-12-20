@@ -1,4 +1,4 @@
-# KS NEXUS Trade Bot (limiteds da Roblox)
+# LKT — trade bot de limiteds da Roblox
 
 Bot de trade de limiteds que roda no celular. Ele avalia as trades recebidas, aceita ou recusa, envia ofertas,
 evita itens projetados e guarda estatísticas. Usa só a biblioteca padrão do Python 3.8 ou mais novo, sem `pip install`.
@@ -16,6 +16,15 @@ python bot.py probe       # confere se a API responde no formato esperado
 python bot.py once        # um ciclo em dry_run (só registra decisões, não mexe em nada)
 python bot.py run         # loop contínuo
 ```
+Ou use a interface **LKT**: `python lkt.py`. Ela abre uma tela de login onde você cola o cookie, digitando de forma oculta ou pela área de transferência com `pkg install termux-api` e o app Termux:API. Depois vem um menu com estas opções:
+- iniciar o bot;
+- rodar um ciclo;
+- ver estatísticas e histórico;
+- analisar um item;
+- gerar o dashboard;
+- ligar e desligar opções nas configurações;
+- rodar o probe;
+- sair da conta.
 Para manter o bot rodando com a tela apagada: `termux-wake-lock` antes do `run`.
 
 **iPhone (a-Shell ou Pyto):** copie a pasta `trade_bot`, crie o `config.json` e rode `python3 bot.py once`.

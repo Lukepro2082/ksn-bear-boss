@@ -1,4 +1,4 @@
-"""KS NEXUS trade bot para limiteds da Roblox. Roda no celular (Termux/a-Shell/Pydroid).
+"""LKT - trade bot para limiteds da Roblox. Roda no celular (Termux/a-Shell/Pydroid).
 
 Uso:
   python bot.py run            loop continuo (Ctrl+C para parar)

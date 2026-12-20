@@ -74,10 +74,10 @@ class Stats:
                    f'<p><span style="color:#4f8cff">RAP</span> / <span style="color:#2ecc71">Valor</span> '
                    f'({lo:,} - {hi:,})</p>')
         doc = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>KS NEXUS Trade Bot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>LKT</title>
 <style>body{{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:16px}}
 pre{{white-space:pre-wrap;background:#1b1b1b;padding:12px;border-radius:8px;font-size:13px}}</style></head><body>
-<h2>KS NEXUS Trade Bot</h2><p>Atualizado {_fmt(time.time())}</p>
+<h2>LKT</h2><p>Atualizado {_fmt(time.time())}</p>
 <h3>Ultimos 30 dias</h3><pre>{html.escape(self.report(30))}</pre>
 <h3>RAP e valor</h3>{svg or "<p>Ainda sem pontos suficientes.</p>"}
 <h3>Desde o inicio</h3><pre>{html.escape(self.report())}</pre>
