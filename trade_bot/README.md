@@ -27,6 +27,8 @@ O iOS suspende apps em segundo plano, então o modo `run` só funciona com o app
 | `python bot.py run` | loop a cada `cycle_interval_s` |
 | `python bot.py once` | um ciclo e depois as estatísticas |
 | `python bot.py stats` / `stats 30` | estatísticas totais ou dos últimos 30 dias |
+| `python bot.py history` / `history 50` | histórico das trades e compras concluídas |
+| `python bot.py dashboard` | gera `data/dashboard.html` (o `run` também gera a cada ciclo); abra no navegador do celular |
 | `python bot.py check <assetId>` | analisa um item: valor, demanda, tendência e se é projetado (com o motivo) |
 | `python bot.py probe` | mostra o JSON cru da API para conferir os formatos |
 
@@ -43,6 +45,23 @@ O iOS suspende apps em segundo plano, então o modo `run` só funciona com o app
   Recusa se o item recebido tiver demanda baixa, estiver em queda ou estiver em `never_give`.
 - **Envio:** escolhe parceiros entre os IDs em `target_user_ids` e quem já te mandou trade. Lê o inventário tradável do parceiro,
   monta a melhor combinação de até 3x3 com lucro entre `min_margin` e `max_ask_margin` e confere o histórico dos itens pedidos antes de enviar.
+
+## Anúncios no Rolimons (`trade_ads`)
+O bot posta um anúncio de trade a cada `interval_min` minutos (padrão 20) pela API `api.rolimons.com/tradeads/v1/createad`.
+Ele oferece os itens de `offer_item_ids` ou, se a lista estiver vazia, os 4 itens de maior valor do seu inventário, fora os que estão em `never_give`.
+- `request_tags` aceita estes valores: any, demand, rares, robux, upgrade, downgrade, rap, wishlist, projecteds, adds.
+- `roli_verification` é o cookie `_RoliVerification` do rolimons.com, que aparece depois que você verifica a sua conta lá.
+
+Com `partners_from_rolimons_ads: true`, o bot também lê os anúncios recentes do Rolimons e coloca quem anunciou na lista de parceiros para receber ofertas.
+
+## Sniper (`sniper`)
+A cada `interval_s` segundos, o bot olha a revenda mais barata de cada item da `watchlist` (lista de assetIds). Ele só compra se todas estas condições valerem:
+- o preço está pelo menos `min_discount` abaixo do valor real (padrão 20%);
+- o item não é projetado, não está em queda e tem demanda maior ou igual a `min_demand`;
+- o preço é menor ou igual a `max_price`;
+- a compra cabe no limite de gasto de 24 horas (`daily_budget`).
+
+`max_price` e `daily_budget` começam em 0, ou seja, o sniper não compra nada até você definir esses dois valores.
 
 ## Segurança das chaves
 - `dry_run: true` (padrão): só registra no log o que faria. Desligue quando os logs fizerem sentido.

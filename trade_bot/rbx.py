@@ -11,6 +11,8 @@ nao alcanca roblox.com; conferidos em clientes publicos que usam a API v2):
 - POST trades.roblox.com/v1/trades/{id}/accept | /decline
 - GET  economy.roblox.com/v2/assets/{assetId}/details -> CollectibleItemId
 - GET  apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/resale-data
+- GET  apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/resellers?limit=N  (sniper)
+- POST apis.roblox.com/marketplace-sales/v1/item/{collectibleItemId}/purchase-resale  (sniper)
 Use `python bot.py probe` no celular para ver as respostas cruas e confirmar.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import hmac
 import json
 import struct
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -189,3 +192,24 @@ class Roblox:
 
     def resale_data(self, collectible_item_id: str) -> dict:
         return self.get(f"https://apis.roblox.com/marketplace-sales/v1/item/{collectible_item_id}/resale-data")
+
+    def resellers(self, collectible_item_id: str, limit: int = 10) -> list[dict]:
+        r = self.get(f"https://apis.roblox.com/marketplace-sales/v1/item/{collectible_item_id}/resellers?limit={limit}")
+        return r.get("data") or []
+
+    def purchase_resale(self, collectible_item_id: str, listing: dict) -> dict:
+        """Compra uma listagem de revenda. Campos confirmados em snipers publicos: collectibleItemId,
+        collectibleItemInstanceId, collectibleProductId, expectedCurrency, expectedPrice,
+        expectedPurchaserId, idempotencyKey. Os campos *Type/expectedSellerId NAO foram confirmados."""
+        seller = listing.get("seller") or {}
+        body = {"collectibleItemId": collectible_item_id,
+                "collectibleItemInstanceId": listing.get("collectibleItemInstanceId"),
+                "collectibleProductId": listing["collectibleProductId"],
+                "expectedCurrency": 1,
+                "expectedPrice": int(listing["price"]),
+                "expectedPurchaserId": str(self.user_id),
+                "expectedPurchaserType": "User",
+                "expectedSellerId": seller.get("sellerId"),
+                "expectedSellerType": seller.get("sellerType", "User"),
+                "idempotencyKey": str(uuid.uuid4())}
+        return self.post(f"https://apis.roblox.com/marketplace-sales/v1/item/{collectible_item_id}/purchase-resale", body)

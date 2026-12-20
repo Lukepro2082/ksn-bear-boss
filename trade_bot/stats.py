@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from market import _load, _save
 
-COUNTERS = ("inbound_seen", "inbound_accepted", "inbound_declined", "inbound_ignored",
+COUNTERS = ("snipes", "snipe_failed", "ads_posted", "inbound_seen", "inbound_accepted", "inbound_declined", "inbound_ignored",
             "sent", "send_failed", "outbound_completed", "outbound_declined", "challenges")
 
 
@@ -37,10 +37,56 @@ class Stats:
             snaps.append([time.time(), rap, value, n])
         del snaps[:-2000]
 
-    def record_trade(self, trade_id, give: float, recv: float, kind: str) -> None:
+    def record_trade(self, trade_id, give: float, recv: float, kind: str,
+                     give_names: str = "", recv_names: str = "") -> None:
         if any(str(x["id"]) == str(trade_id) for x in self.s["ledger"]):
             return
-        self.s["ledger"].append({"t": time.time(), "id": trade_id, "give": give, "recv": recv, "kind": kind})
+        self.s["ledger"].append({"t": time.time(), "id": trade_id, "give": give, "recv": recv, "kind": kind,
+                                 "give_names": give_names, "recv_names": recv_names})
+
+    def history(self, n: int = 30) -> str:
+        rows = sorted(self.s["ledger"], key=lambda x: x["t"])[-n:]
+        if not rows:
+            return "Nenhuma trade/compra concluida ainda."
+        out = ["== Historico (mais recentes por ultimo) =="]
+        for x in rows:
+            out.append(f"{_fmt(x['t'])} [{x['kind']}] #{x['id']} dei {x['give']:,.0f} [{x.get('give_names', '')}] "
+                       f"recebi {x['recv']:,.0f} [{x.get('recv_names', '')}] -> {x['recv'] - x['give']:+,.0f}")
+        return "\n".join(out)
+
+    def dashboard(self, path: str) -> None:
+        """HTML estatico (abre no navegador do celular): resumo + grafico de RAP/valor + historico."""
+        import html
+        snaps = self.s["snapshots"]
+        svg = ""
+        if len(snaps) >= 2:
+            w, h = 640, 220
+            t0, t1 = snaps[0][0], snaps[-1][0] or 1
+            ys = [v for x in snaps for v in (x[1], x[2])]
+            lo, hi = min(ys), max(ys)
+            span_t, span_y = (t1 - t0) or 1, (hi - lo) or 1
+
+            def line(idx: int, color: str) -> str:
+                pts = " ".join(f"{(x[0] - t0) / span_t * (w - 20) + 10:.1f},{h - 10 - (x[idx] - lo) / span_y * (h - 20):.1f}"
+                               for x in snaps)
+                return f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{pts}"/>'
+            svg = (f'<svg viewBox="0 0 {w} {h}" width="100%">{line(1, "#4f8cff")}{line(2, "#2ecc71")}</svg>'
+                   f'<p><span style="color:#4f8cff">RAP</span> / <span style="color:#2ecc71">Valor</span> '
+                   f'({lo:,} - {hi:,})</p>')
+        doc = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>KS NEXUS Trade Bot</title>
+<style>body{{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:16px}}
+pre{{white-space:pre-wrap;background:#1b1b1b;padding:12px;border-radius:8px;font-size:13px}}</style></head><body>
+<h2>KS NEXUS Trade Bot</h2><p>Atualizado {_fmt(time.time())}</p>
+<h3>Ultimos 30 dias</h3><pre>{html.escape(self.report(30))}</pre>
+<h3>RAP e valor</h3>{svg or "<p>Ainda sem pontos suficientes.</p>"}
+<h3>Desde o inicio</h3><pre>{html.escape(self.report())}</pre>
+<h3>Historico</h3><pre>{html.escape(self.history(50))}</pre></body></html>"""
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(doc)
+        import os
+        os.replace(tmp, path)
 
     def report(self, days: float | None = None) -> str:
         now = time.time()
@@ -58,7 +104,8 @@ class Stats:
         rate = c["outbound_completed"] / sent * 100 if sent else 0.0
         lines.append(f"Enviadas: {sent} | fecharam {c['outbound_completed']} ({rate:.1f}%) | "
                      f"recusadas/expiradas {c['outbound_declined']} | falhas de envio {c['send_failed']}")
-        lines.append(f"Desafios 2FA: {c['challenges']}")
+        lines.append(f"Desafios 2FA: {c['challenges']} | anuncios Rolimons: {c['ads_posted']} | "
+                     f"snipes: {c['snipes']} (falhas {c['snipe_failed']})")
         if led:
             lines.append(f"Trades concluidas: {len(led)} | entreguei {give:,.0f} | recebi {recv:,.0f} | "
                          f"lucro {recv - give:+,.0f} | margem {(recv / give - 1) * 100 if give else 0:+.1f}%")

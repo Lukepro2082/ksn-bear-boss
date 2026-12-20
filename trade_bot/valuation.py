@@ -217,6 +217,27 @@ def build_offer(mine: list[Holding], theirs: list[Holding], cfg: dict
     return None if best is None else best[1:]
 
 
+def snipe_decision(it: ItemInfo, price: int, cfg: dict) -> tuple[bool, str]:
+    """Compra uma revenda so se estiver abaixo do valor real com desconto minimo e o item for saudavel."""
+    if price <= 0:
+        return False, "preco invalido"
+    if it.is_projected:
+        return False, "projetado"
+    if it.value <= 0 and cfg.get("snipe_valued_only", True):
+        return False, "sem valor no Rolimons"
+    if it.demand != -1 and it.demand < int(cfg.get("snipe_min_demand", 2)):
+        return False, f"demanda {DEMAND_NAMES.get(it.demand)}"
+    if it.trend == 0:
+        return False, "em queda"
+    if price > int(cfg.get("snipe_max_price", 0)):
+        return False, f"acima de snipe_max_price"
+    fair = safe_value(it)
+    need = fair * (1 - float(cfg.get("snipe_min_discount", 0.2)))
+    if price > need:
+        return False, f"{price} > {need:.0f} ({fair:.0f} - desconto)"
+    return True, f"{price} vs valor {fair:.0f} ({(1 - price / fair) * 100:.0f}% abaixo)"
+
+
 def parse_resale_points(data: dict) -> list[tuple[datetime, float]]:
     out = []
     for p in data.get("priceDataPoints") or []:

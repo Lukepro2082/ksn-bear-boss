@@ -4,6 +4,8 @@ Uso:
   python bot.py run            loop continuo (Ctrl+C para parar)
   python bot.py once           um ciclo so
   python bot.py stats [dias]   estatisticas (ex: python bot.py stats 30)
+  python bot.py history [n]    historico das ultimas n trades/compras
+  python bot.py dashboard      gera data/dashboard.html (abra no navegador do celular)
   python bot.py check ID       analisa um item (projetado? momentum?)
   python bot.py probe          mostra respostas cruas da API para conferir formatos
 """
@@ -21,9 +23,11 @@ sys.path.insert(0, HERE)
 from market import Market, _load  # noqa: E402
 from rbx import ChallengeRequired, Roblox, RobloxError  # noqa: E402
 from stats import Stats  # noqa: E402
-from valuation import DEMAND_NAMES, TREND_NAMES, Holding, build_offer, evaluate_trade, safe_value  # noqa: E402
+from valuation import (DEMAND_NAMES, TREND_NAMES, Holding, build_offer, evaluate_trade,  # noqa: E402
+                       safe_value, snipe_decision)
 
 DATA = os.path.join(HERE, "data")
+DASHBOARD = os.path.join(DATA, "dashboard.html")
 LOG_PATH = os.path.join(DATA, "bot.log")
 
 
@@ -56,6 +60,7 @@ class Bot:
         self.stats = Stats(os.path.join(DATA, "stats.json"))
         self.partners: dict[str, float] = {str(u): 0.0 for u in cfg.get("target_user_ids", [])}
         self.partners.update(self.stats.s.setdefault("partners", {}))
+        self._dry_tried: set[str] = set()
         self._skipped: set[str] = set()  # avaliadas nesta execucao sem acao (dry/manual)
 
     def start(self) -> None:
@@ -72,10 +77,17 @@ class Bot:
         log(f"inventario: {len(mine)} itens | RAP {rap:,} | valor {val:,}")
         self.handle_inbound()
         self.check_outbound()
+        if self.cfg.get("partners_from_rolimons_ads", True):
+            self.pull_ad_partners()
         if self.cfg.get("auto_send", False):
             self.send_offers(mine)
+        if self.cfg.get("trade_ads", {}).get("enabled", False):
+            self.post_ad(mine)
+        if self.cfg.get("sniper", {}).get("enabled", False):
+            self.snipe()
         self.stats.s["partners"] = self.partners
         self.stats.save()
+        self.stats.dashboard(DASHBOARD)
 
     def _split(self, d: dict) -> tuple[list[dict], int, list[dict], int, int]:
         """Devolve (meus itens, meu robux, itens dele, robux dele, id dele) de um trade v2."""
@@ -119,7 +131,7 @@ class Bot:
                 if action == "accept":
                     self.rbx.accept(int(tid))
                     self.stats.inc("inbound_accepted")
-                    self.stats.record_trade(tid, v.give_value, v.recv_value, "inbound")
+                    self.stats.record_trade(tid, v.give_value, v.recv_value, "inbound", names(give), names(recv))
                 else:
                     self.rbx.decline(int(tid))
                     self.stats.inc("inbound_declined")
@@ -142,7 +154,8 @@ class Bot:
             if k in done:
                 sent[k]["state"] = "completed"
                 self.stats.inc("outbound_completed")
-                self.stats.record_trade(k, sent[k]["give"], sent[k]["recv"], "outbound")
+                self.stats.record_trade(k, sent[k]["give"], sent[k]["recv"], "outbound",
+                                        sent[k].get("give_names", ""), sent[k].get("recv_names", ""))
                 log(f"[out {k}] FECHOU: lucro {sent[k]['recv'] - sent[k]['give']:+.0f}")
             elif k in dead:
                 sent[k]["state"] = "inactive"
@@ -156,9 +169,12 @@ class Bot:
         for uid in sorted(self.partners, key=lambda u: self.partners[u]):
             if budget <= 0:
                 break
-            if time.time() - self.partners[uid] < cooldown or int(uid) == self.rbx.user_id:
+            if time.time() - self.partners[uid] < cooldown or int(uid) == self.rbx.user_id or uid in self._dry_tried:
                 continue
-            self.partners[uid] = time.time()
+            if self.dry:
+                self._dry_tried.add(uid)  # em dry_run nao gasta o cooldown salvo do parceiro
+            else:
+                self.partners[uid] = time.time()
             if not self.rbx.can_trade_with(int(uid)):
                 continue
             theirs = self.market.holdings_from_entries(self.rbx.tradable_items(int(uid), 3), with_history=False)
@@ -183,7 +199,8 @@ class Bot:
                 try:
                     tid = self.rbx.send_trade(int(uid), [h.instance_id for h in give], [h.instance_id for h in recv])
                     sent[str(tid)] = {"t": time.time(), "user": uid, "give": v.give_value,
-                                      "recv": v.recv_value, "state": "open"}
+                                      "recv": v.recv_value, "state": "open",
+                                      "give_names": names(give), "recv_names": names(recv)}
                     self.stats.inc("sent")
                     budget -= 1
                     log(f"[out] enviada trade {tid}")
@@ -194,6 +211,95 @@ class Bot:
                 except RobloxError as e:
                     self.stats.inc("send_failed")
                     log(f"[out] falhou: {e}")
+                break
+
+    # ---------- parceiros pelos anuncios do Rolimons ----------
+    def pull_ad_partners(self) -> None:
+        st = self.stats.s.setdefault("timers", {})
+        if time.time() - st.get("ads_pull", 0) < 300:
+            return
+        st["ads_pull"] = time.time()
+        try:
+            ids = self.market.recent_ad_user_ids()
+        except (OSError, ValueError) as e:
+            log(f"[ads] leitura falhou: {e}")
+            return
+        new = [u for u in ids if str(u) not in self.partners]
+        for u in new:
+            self.partners[str(u)] = 0.0
+        if len(self.partners) > 2000:  # mantem os mais recentes
+            for k in sorted(self.partners, key=lambda k: self.partners[k])[:len(self.partners) - 2000]:
+                if k not in map(str, self.cfg.get("target_user_ids", [])):
+                    self.partners.pop(k, None)
+        if new:
+            log(f"[ads] +{len(new)} parceiros ativos vindos do Rolimons")
+
+    # ---------- anuncio automatico no Rolimons ----------
+    def post_ad(self, mine: list[Holding]) -> None:
+        ac = self.cfg["trade_ads"]
+        st = self.stats.s.setdefault("timers", {})
+        if time.time() - st.get("ad_post", 0) < float(ac.get("interval_min", 20)) * 60:
+            return
+        token = ac.get("roli_verification", "")
+        if not token:
+            log("[ad] trade_ads.roli_verification vazio; anuncio desligado")
+            return
+        offer = ac.get("offer_item_ids") or [h.item.asset_id for h in sorted(
+            (h for h in mine if not h.on_hold and str(h.item.asset_id) not in map(str, self.cfg.get("never_give", []))),
+            key=lambda h: -safe_value(h.item))[:4]]
+        offer = list(dict.fromkeys(int(x) for x in offer))[:4]
+        if not offer:
+            return
+        st["ad_post"] = time.time()
+        req, tags = [int(x) for x in ac.get("request_item_ids", [])], ac.get("request_tags", ["any", "upgrade"])
+        if self.dry:
+            log(f"[ad] (dry) anunciaria {offer} pedindo {req} {tags}")
+            return
+        ok, info = self.market.post_trade_ad(token, self.rbx.user_id, offer, req, tags)
+        log(f"[ad] {'postado' if ok else 'falhou'}: {info}")
+        if ok:
+            self.stats.inc("ads_posted")
+
+    # ---------- sniper de revendas abaixo do valor ----------
+    def snipe(self) -> None:
+        sc = self.cfg["sniper"]
+        st = self.stats.s.setdefault("timers", {})
+        spent = self.stats.s.setdefault("snipe_spent", [])
+        day_ago = time.time() - 86400
+        spent[:] = [x for x in spent if x[0] >= day_ago]
+        budget = int(sc.get("daily_budget", 0)) - sum(x[1] for x in spent)
+        if budget <= 0 or time.time() - st.get("snipe", 0) < float(sc.get("interval_s", 60)):
+            return
+        st["snipe"] = time.time()
+        rules = {**self.cfg, **{f"snipe_{k}": v for k, v in sc.items()}}
+        for aid in [int(x) for x in sc.get("watchlist", [])]:
+            it = self.market.info(aid, with_history=True)
+            cid = self.market.collectible_id(aid)
+            if not cid:
+                continue
+            for lst in self.rbx.resellers(cid, 3):
+                price = int(lst.get("price") or 0)
+                ok, why = snipe_decision(it, price, rules)
+                if not ok or price > budget:
+                    break  # lista vem do mais barato; se o mais barato nao serve, os outros tambem nao
+                log(f"[snipe] {it.name}: {why}")
+                if self.dry:
+                    break
+                try:
+                    r = self.rbx.purchase_resale(cid, lst)
+                except (RobloxError, ChallengeRequired, KeyError) as e:
+                    self.stats.inc("snipe_failed")
+                    log(f"[snipe] falhou: {e}")
+                    break
+                if r.get("purchased"):
+                    self.stats.inc("snipes")
+                    spent.append([time.time(), price])
+                    budget -= price
+                    self.stats.record_trade(f"snipe-{lst.get('collectibleItemInstanceId')}", price,
+                                            safe_value(it), "snipe", f"{price} R$", it.name)
+                else:
+                    self.stats.inc("snipe_failed")
+                    log(f"[snipe] nao comprou: {r}")
                 break
 
 
@@ -225,9 +331,15 @@ def cmd_probe(bot: Bot) -> None:
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
     os.makedirs(DATA, exist_ok=True)
-    if cmd == "stats":
-        days = float(sys.argv[2]) if len(sys.argv) > 2 else None
-        print(Stats(os.path.join(DATA, "stats.json")).report(days))
+    if cmd in ("stats", "history", "dashboard"):
+        st = Stats(os.path.join(DATA, "stats.json"))
+        if cmd == "stats":
+            print(st.report(float(sys.argv[2]) if len(sys.argv) > 2 else None))
+        elif cmd == "history":
+            print(st.history(int(sys.argv[2]) if len(sys.argv) > 2 else 30))
+        else:
+            st.dashboard(DASHBOARD)
+            print(f"gerado: {DASHBOARD}")
         return
     cfg = load_config()
     bot = Bot(cfg)
