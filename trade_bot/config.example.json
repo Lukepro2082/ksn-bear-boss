@@ -1,0 +1,73 @@
+{
+  "cookie": "_|WARNING:-DO-NOT-SHARE-THIS...COLE_SEU_.ROBLOSECURITY_AQUI",
+  "totp_secret": "",
+  "dry_run": true,
+  "auto_accept": false,
+  "auto_decline": false,
+  "auto_send": false,
+  "cycle_interval_s": 120,
+  "min_request_interval_s": 1.2,
+  "rolimons_refresh_s": 600,
+  "history_refresh_s": 21600,
+  "min_margin": 0.08,
+  "max_ask_margin": 0.25,
+  "max_items_per_side": 3,
+  "offer_search_top": 10,
+  "max_sends_per_hour": 6,
+  "partner_cooldown_h": 24,
+  "target_user_ids": [],
+  "never_give": [],
+  "partners_from_rolimons_ads": true,
+  "allow_giving_robux": false,
+  "min_demand_receive": 1,
+  "reject_lowering_receive": true,
+  "reject_unvalued_without_history": true,
+  "demand_mult": {
+    "-1": 0.95,
+    "0": 0.7,
+    "1": 0.85,
+    "2": 1.0,
+    "3": 1.05,
+    "4": 1.1
+  },
+  "trend_mult": {
+    "-1": 1.0,
+    "0": 0.85,
+    "1": 0.93,
+    "2": 1.0,
+    "3": 1.07,
+    "4": 0.95
+  },
+  "momentum_clamp": [
+    0.9,
+    1.1
+  ],
+  "projection": {
+    "recent_days": 14,
+    "baseline_days": 90,
+    "min_history_points": 5,
+    "spike_ratio": 1.6,
+    "long_growth_ratio": 3.0
+  },
+  "trade_ads": {
+    "enabled": false,
+    "roli_verification": "",
+    "interval_min": 20,
+    "offer_item_ids": [],
+    "request_item_ids": [],
+    "request_tags": [
+      "any",
+      "upgrade"
+    ]
+  },
+  "sniper": {
+    "enabled": false,
+    "watchlist": [],
+    "max_price": 0,
+    "daily_budget": 0,
+    "min_discount": 0.2,
+    "min_demand": 2,
+    "valued_only": true,
+    "interval_s": 60
+  }
+}
